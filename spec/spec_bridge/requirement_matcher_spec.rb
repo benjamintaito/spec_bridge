@@ -1,0 +1,78 @@
+# frozen_string_literal: true
+
+RSpec.describe SpecBridge::RequirementMatcher do
+  let(:analysis) { SpecBridge::CodebaseAnalyzer.analyze(User) }
+  let(:email_uniqueness) do
+    SpecBridge::Requirement.new(id: "FR-001", type: :functional, text: "System MUST validate that email is unique")
+  end
+  let(:two_factor_auth) do
+    SpecBridge::Requirement.new(id: "FR-002", type: :functional, text: "System MUST support two factor authentication")
+  end
+
+  describe "when code and spec both cover the requirement" do
+    it "returns :covered" do
+      matcher = described_class.new(analysis: analysis, spec_files: ["describe 'email uniqueness' do end"])
+      result = matcher.match([email_uniqueness]).first
+
+      expect(result.status).to eq(:covered)
+      expect(result).to be_covered
+    end
+  end
+
+  describe "when code implements it but no spec exercises it" do
+    it "returns :missing_spec" do
+      matcher = described_class.new(analysis: analysis, spec_files: [])
+      result = matcher.match([email_uniqueness]).first
+
+      expect(result.status).to eq(:missing_spec)
+    end
+  end
+
+  describe "when a spec references it but no implementation is found" do
+    it "returns :missing_implementation" do
+      matcher = described_class.new(analysis: nil, spec_files: ["it 'is unique' do end"])
+      result = matcher.match([email_uniqueness]).first
+
+      expect(result.status).to eq(:missing_implementation)
+    end
+  end
+
+  describe "when neither code nor spec has evidence and no llm_client is given" do
+    it "returns :missing" do
+      matcher = described_class.new(analysis: analysis, spec_files: [])
+      result = matcher.match([two_factor_auth]).first
+
+      expect(result.status).to eq(:missing)
+    end
+  end
+
+  describe "when neither has evidence but an llm_client is given" do
+    it "maps a COVERED verdict to :partial, not :covered, since there's no hard evidence" do
+      llm_client = instance_double(SpecBridge::LlmClient, classify: "COVERED")
+      matcher = described_class.new(analysis: analysis, spec_files: [], llm_client: llm_client)
+
+      result = matcher.match([two_factor_auth]).first
+
+      expect(result.status).to eq(:partial)
+    end
+
+    it "maps a MISSING verdict to :missing" do
+      llm_client = instance_double(SpecBridge::LlmClient, classify: "MISSING")
+      matcher = described_class.new(analysis: analysis, spec_files: [], llm_client: llm_client)
+
+      result = matcher.match([two_factor_auth]).first
+
+      expect(result.status).to eq(:missing)
+    end
+
+    it "falls back to :missing if the llm_client raises" do
+      llm_client = instance_double(SpecBridge::LlmClient)
+      allow(llm_client).to receive(:classify).and_raise(SpecBridge::LlmClient::ConfigurationError)
+      matcher = described_class.new(analysis: analysis, spec_files: [], llm_client: llm_client)
+
+      result = matcher.match([two_factor_auth]).first
+
+      expect(result.status).to eq(:missing)
+    end
+  end
+end

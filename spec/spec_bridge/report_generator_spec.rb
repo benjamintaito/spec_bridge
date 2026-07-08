@@ -1,0 +1,35 @@
+# frozen_string_literal: true
+
+RSpec.describe SpecBridge::ReportGenerator do
+  let(:covered_req) { SpecBridge::Requirement.new(id: "FR-001", type: :functional, text: "Emails must be unique") }
+  let(:missing_req) { SpecBridge::Requirement.new(id: "FR-002", type: :functional, text: "Support 2FA") }
+
+  let(:results) do
+    [
+      SpecBridge::MatchResult.new(requirement: covered_req, status: :covered, evidence: {}),
+      SpecBridge::MatchResult.new(requirement: missing_req, status: :missing, evidence: {})
+    ]
+  end
+
+  subject(:report) { described_class.new(results).render }
+
+  it "renders one line per requirement with its id and text" do
+    expect(report).to include("FR-001", "Emails must be unique", "FR-002", "Support 2FA")
+  end
+
+  it "marks covered requirements with a check" do
+    expect(report).to include("✓ FR-001")
+  end
+
+  it "marks missing requirements with an X" do
+    expect(report).to include("✗ FR-002")
+  end
+
+  it "renders a summary count of covered requirements" do
+    expect(report).to include("Summary: 1/2 requirements fully covered.")
+  end
+
+  it "handles an empty result set" do
+    expect(described_class.new([]).render).to eq("No requirements found in spec.md.\n")
+  end
+end
