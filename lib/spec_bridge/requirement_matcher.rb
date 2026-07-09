@@ -5,8 +5,14 @@ require_relative "match_result"
 module SpecBridge
   # Cross-references parsed requirements against a CodebaseAnalyzer::ModelAnalysis
   # and the contents of existing spec files, using keyword overlap as the
-  # deterministic first pass. An optional llm_client is only consulted when
-  # that first pass finds no evidence at all — see LlmClient.
+  # deterministic first pass.
+  #
+  # Evidence strength matters: a single generic keyword match (e.g. a
+  # requirement about "admin 2FA" matching a test file only because it
+  # happens to reference a `users(:admin)` fixture) is not the same kind of
+  # signal as multiple distinctive keywords lining up. Weak matches are never
+  # reported as a confident verdict — they're either handed to an optional
+  # llm_client to disambiguate, or surfaced as :partial for manual review.
   class RequirementMatcher
     STOPWORDS = %w[
       system must users user be able to via the a an and or of for in on
@@ -27,28 +33,45 @@ module SpecBridge
 
     def match_one(requirement)
       keywords = extract_keywords(requirement.text)
-      code_evidence = find_code_evidence(keywords)
-      spec_evidence = find_spec_evidence(keywords)
+      code_matches = find_matches(keywords, code_haystacks)
+      spec_matches = find_matches(keywords, @spec_files)
 
       MatchResult.new(
         requirement: requirement,
-        status: resolve_status(requirement, code_evidence, spec_evidence),
-        evidence: {code: code_evidence, spec: spec_evidence}
+        status: resolve_status(requirement, keywords, code_matches, spec_matches),
+        evidence: {code: code_matches, spec: spec_matches}
       )
     end
 
-    def resolve_status(requirement, code_evidence, spec_evidence)
-      if code_evidence.any? && spec_evidence.any?
-        :covered
-      elsif code_evidence.any?
-        :missing_spec
-      elsif spec_evidence.any?
-        :missing_implementation
-      elsif @llm_client
-        status_from_llm(requirement)
-      else
-        :missing
+    def resolve_status(requirement, keywords, code_matches, spec_matches)
+      code_strength = strength(keywords, code_matches)
+      spec_strength = strength(keywords, spec_matches)
+
+      case [code_strength, spec_strength]
+      in [:strong, :strong] then :covered
+      in [:strong, :none] then :missing_spec
+      in [:none, :strong] then :missing_implementation
+      in [:none, :none] then no_evidence_status(requirement)
+      else ambiguous_status(requirement) # any :weak involved on either side
       end
+    end
+
+    # A single matched keyword out of several is too easy to hit by
+    # coincidence (a fixture name, an unrelated mention). Only trust it when
+    # it's the only keyword the requirement had to offer in the first place.
+    def strength(keywords, matches)
+      return :none if matches.empty?
+      return :weak if matches.size == 1 && keywords.size > 1
+
+      :strong
+    end
+
+    def no_evidence_status(requirement)
+      @llm_client ? status_from_llm(requirement) : :missing
+    end
+
+    def ambiguous_status(requirement)
+      @llm_client ? status_from_llm(requirement) : :partial
     end
 
     def status_from_llm(requirement)
@@ -70,17 +93,14 @@ module SpecBridge
         .uniq
     end
 
-    def find_code_evidence(keywords)
-      return [] unless @analysis
-
-      haystack = @analysis.searchable_text
-      keywords.select { |keyword| haystack.include?(keyword) }
+    def code_haystacks
+      @analysis ? [@analysis.searchable_text] : []
     end
 
-    def find_spec_evidence(keywords)
-      @spec_files.flat_map do |content|
-        text = content.downcase
-        keywords.select { |keyword| text.include?(keyword) }
+    def find_matches(keywords, texts)
+      texts.flat_map do |text|
+        downcased = text.downcase
+        keywords.select { |keyword| downcased.include?(keyword) }
       end.uniq
     end
   end

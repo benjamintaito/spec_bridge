@@ -29,11 +29,41 @@ RSpec.describe SpecBridge::RequirementMatcher do
   end
 
   describe "when a spec references it but no implementation is found" do
-    it "returns :missing_implementation" do
-      matcher = described_class.new(analysis: nil, spec_files: ["it 'is unique' do end"])
+    it "returns :missing_implementation when at least two keywords match" do
+      matcher = described_class.new(analysis: nil, spec_files: ["it 'has a unique email' do end"])
       result = matcher.match([email_uniqueness]).first
 
       expect(result.status).to eq(:missing_implementation)
+    end
+  end
+
+  describe "when only a single generic keyword coincidentally matches" do
+    let(:two_factor_for_admins) do
+      SpecBridge::Requirement.new(
+        id: "FR-003", type: :functional,
+        text: "System MUST support two factor authentication for admin users"
+      )
+    end
+
+    it "does not report a confident verdict off one weak keyword match" do
+      # "admin" is the only keyword this fixture happens to share with the
+      # requirement text, and it's almost certainly an unrelated coincidence
+      # (e.g. a `users(:admin)` fixture in an unrelated test, not an actual
+      # 2FA test).
+      matcher = described_class.new(analysis: analysis, spec_files: ["otro = users(:admin)"])
+      result = matcher.match([two_factor_for_admins]).first
+
+      expect(result.status).to eq(:partial)
+    end
+
+    it "asks the llm_client to disambiguate when one is configured" do
+      llm_client = instance_double(SpecBridge::LlmClient, classify: "MISSING")
+      matcher = described_class.new(analysis: analysis, spec_files: ["otro = users(:admin)"], llm_client: llm_client)
+
+      result = matcher.match([two_factor_for_admins]).first
+
+      expect(llm_client).to have_received(:classify)
+      expect(result.status).to eq(:missing)
     end
   end
 
