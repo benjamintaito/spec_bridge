@@ -8,7 +8,7 @@ module SpecBridge
   # validations, associations, and callbacks. No parsing of source files —
   # this reads the live class, so it reflects the model as Ruby understands it.
   class CodebaseAnalyzer
-    CALLBACK_CHAINS = %i[save create update destroy validation].freeze
+    CALLBACK_CHAINS = %i[save create update destroy validate].freeze
 
     def self.analyze(model_class)
       new(model_class).analyze
@@ -51,24 +51,23 @@ module SpecBridge
       end
     end
 
+    # Only Symbol filters are kept — those are named methods (custom
+    # `before_save :foo` / `validate :bar` callbacks), which is what a spec.md
+    # requirement could plausibly reference. Proc filters and Validator
+    # instances are Rails/gem internals (association autosave, `validates`
+    # under the hood) with no stable, matchable name, and validators are
+    # already captured by extract_validations, so they'd just be noise here.
     def extract_callbacks
       CALLBACK_CHAINS.flat_map do |kind|
         chain_method = :"_#{kind}_callbacks"
         next [] unless @model_class.respond_to?(chain_method)
 
-        @model_class.public_send(chain_method).map do |callback|
-          {
-            chain: kind,
-            filter: callback_filter_name(callback),
-            callback_type: callback.kind
-          }
+        @model_class.public_send(chain_method).filter_map do |callback|
+          next unless callback.filter.is_a?(Symbol)
+
+          {chain: kind, filter: callback.filter.to_s, callback_type: callback.kind}
         end
       end
-    end
-
-    def callback_filter_name(callback)
-      filter = callback.filter
-      filter.is_a?(Symbol) ? filter.to_s : filter.to_s.gsub(/\W/, "")
     end
   end
 end
