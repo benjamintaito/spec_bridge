@@ -11,8 +11,11 @@ module SpecBridge
   # decide coverage on its own.
   class LlmClient
     class ConfigurationError < Error; end
+    class RequestError < Error; end
 
     VERDICTS = %w[COVERED PARTIAL MISSING].freeze
+    OPEN_TIMEOUT = 10
+    READ_TIMEOUT = 30
 
     def initialize(api_key: ENV["ANTHROPIC_API_KEY"], model: "claude-sonnet-5")
       @api_key = api_key
@@ -52,10 +55,17 @@ module SpecBridge
         messages: [{role: "user", content: prompt}]
       )
 
-      Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) { |http| http.request(req) }
+      Net::HTTP.start(
+        uri.hostname, uri.port,
+        use_ssl: true, open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT
+      ) { |http| http.request(req) }
     end
 
     def parse_verdict(response)
+      unless response.is_a?(Net::HTTPSuccess)
+        raise RequestError, "Anthropic API returned #{response.code}: #{response.body}"
+      end
+
       body = JSON.parse(response.body)
       text = body.dig("content", 0, "text").to_s.upcase
       VERDICTS.find { |verdict| text.include?(verdict) } || "MISSING"

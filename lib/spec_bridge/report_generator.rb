@@ -33,7 +33,11 @@ module SpecBridge
     def render_result(result)
       icon = ICONS.fetch(result.status, "?")
       detail = DETAILS.fetch(result.status, "unknown status")
-      "#{icon} #{result.requirement.id}: \"#{result.requirement.text}\"\n  -> #{detail}"
+      lines = "#{icon} #{result.requirement.id}: \"#{result.requirement.text}\"\n  -> #{detail}"
+      if result.requirement.needs_clarification
+        lines += "\n  -> still marked [NEEDS CLARIFICATION] in spec.md — resolve it there first"
+      end
+      lines
     end
 
     def render_summary

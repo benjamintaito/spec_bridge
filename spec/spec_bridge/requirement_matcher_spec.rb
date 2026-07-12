@@ -65,6 +65,39 @@ RSpec.describe SpecBridge::RequirementMatcher do
       expect(llm_client).to have_received(:classify)
       expect(result.status).to eq(:missing)
     end
+
+    it "passes the weak evidence to the llm_client as context" do
+      llm_client = instance_double(SpecBridge::LlmClient, classify: "MISSING")
+      matcher = described_class.new(analysis: analysis, spec_files: ["otro = users(:admin)"], llm_client: llm_client)
+
+      matcher.match([two_factor_for_admins])
+
+      expect(llm_client).to have_received(:classify)
+        .with(two_factor_for_admins, context: [a_string_including("admin")])
+    end
+
+    it "keeps the deterministic :partial verdict if the llm_client raises" do
+      llm_client = instance_double(SpecBridge::LlmClient)
+      allow(llm_client).to receive(:classify).and_raise(SpecBridge::LlmClient::RequestError)
+      matcher = described_class.new(analysis: analysis, spec_files: ["otro = users(:admin)"], llm_client: llm_client)
+
+      result = matcher.match([two_factor_for_admins]).first
+
+      expect(result.status).to eq(:partial)
+    end
+  end
+
+  describe "keyword extraction with alphanumeric tokens" do
+    let(:two_factor_shorthand) do
+      SpecBridge::Requirement.new(id: "FR-004", type: :functional, text: "System MUST support 2FA login")
+    end
+
+    it "keeps tokens like '2fa' instead of splitting off the digit" do
+      matcher = described_class.new(analysis: nil, spec_files: ["describe '2fa login support' do end"])
+      result = matcher.match([two_factor_shorthand]).first
+
+      expect(result.status).to eq(:missing_implementation)
+    end
   end
 
   describe "when neither code nor spec has evidence and no llm_client is given" do

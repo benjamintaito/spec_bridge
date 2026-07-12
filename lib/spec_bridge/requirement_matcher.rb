@@ -52,7 +52,7 @@ module SpecBridge
       in [:strong, :none] then :missing_spec
       in [:none, :strong] then :missing_implementation
       in [:none, :none] then no_evidence_status(requirement)
-      else ambiguous_status(requirement) # any :weak involved on either side
+      else ambiguous_status(requirement, code_matches, spec_matches) # any :weak involved
       end
     end
 
@@ -67,28 +67,38 @@ module SpecBridge
     end
 
     def no_evidence_status(requirement)
-      @llm_client ? status_from_llm(requirement) : :missing
+      @llm_client ? status_from_llm(requirement, context: [], fallback: :missing) : :missing
     end
 
-    def ambiguous_status(requirement)
-      @llm_client ? status_from_llm(requirement) : :partial
+    def ambiguous_status(requirement, code_matches, spec_matches)
+      return :partial unless @llm_client
+
+      context = []
+      context << "Code keywords matched: #{code_matches.join(", ")}" if code_matches.any?
+      context << "Spec keywords matched: #{spec_matches.join(", ")}" if spec_matches.any?
+      status_from_llm(requirement, context: context, fallback: :partial)
     end
 
-    def status_from_llm(requirement)
-      case @llm_client.classify(requirement, context: [])
+    # If the LLM call fails for any reason, fall back to whatever the
+    # deterministic pass would have said — never let an API error downgrade
+    # an ambiguous verdict into a confident-looking :missing.
+    def status_from_llm(requirement, context:, fallback:)
+      case @llm_client.classify(requirement, context: context)
       when "COVERED", "PARTIAL"
         :partial
       else
         :missing
       end
     rescue StandardError
-      :missing
+      fallback
     end
 
+    # Alphanumeric so tokens like "2fa" or "oauth2" survive; bare numbers
+    # ("under 2 minutes") still fall to the minimum-length filter.
     def extract_keywords(text)
       text.downcase
         .gsub(/\[needs clarification.*?\]/i, "")
-        .scan(/[a-z]+/)
+        .scan(/[a-z0-9]+/)
         .reject { |word| STOPWORDS.include?(word) || word.length < 3 }
         .uniq
     end

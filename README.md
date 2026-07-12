@@ -1,5 +1,9 @@
 # SpecBridge
 
+[![CI](https://github.com/benjamintaito/spec_bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/benjamintaito/spec_bridge/actions/workflows/ci.yml)
+[![Gem Version](https://badge.fury.io/rb/spec_bridge.svg)](https://rubygems.org/gems/spec_bridge)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.txt)
+
 SpecBridge closes the confidence loop in [Spec-Driven Development](https://github.com/github/spec-kit):
 it checks whether a Rails model actually implements — and is actually tested against —
 the requirements listed in a [GitHub Spec Kit](https://github.com/github/spec-kit) `spec.md`.
@@ -34,6 +38,24 @@ and is there a test proving it?
 Summary: 1/3 requirements fully covered.
 ```
 
+### Report statuses
+
+| Icon | Status | Meaning |
+|------|--------|---------|
+| ✓ | `covered` | Implemented and covered by a spec |
+| ⚠ | `missing_spec` | Implemented, but no spec exercises it |
+| ✗ | `missing_implementation` | Referenced in a spec, but no implementation found |
+| ⚠ | `partial` | Unclear from static analysis — needs manual review |
+| ✗ | `missing` | Not implemented and not tested |
+
+Requirements still marked `[NEEDS CLARIFICATION]` in the spec.md are flagged
+in the report so you resolve the spec before trusting the verdict.
+
+## Requirements
+
+- Ruby >= 3.2
+- ActiveRecord >= 7.0 (the analyzer reflects off live model classes)
+
 ## Installation
 
 ```bash
@@ -46,6 +68,13 @@ Inside a Rails app that used Spec Kit (so you have `specs/<feature>/spec.md`):
 
 ```bash
 rails spec_bridge:verify FEATURE=001-user-authentication MODEL=User
+```
+
+By default it searches `spec/models/*_spec.rb` for test evidence; override
+with `SPEC_GLOB`:
+
+```bash
+rails spec_bridge:verify FEATURE=001-user-authentication MODEL=User SPEC_GLOB="spec/**/*_spec.rb"
 ```
 
 Or drive it directly from Ruby:
@@ -82,10 +111,20 @@ always reported as `partial` (needs manual review), never as a hard `covered`.
 ## Development
 
 ```bash
-bin/setup
-bundle exec rspec
+bin/setup          # install dependencies
+bundle exec rspec  # run the test suite
+bin/console        # interactive prompt
 ```
+
+## Contributing
+
+Bug reports and pull requests are welcome on GitHub at
+<https://github.com/benjamintaito/spec_bridge>. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for guidelines. This project is intended to
+be a safe, welcoming space for collaboration, and contributors are expected to
+adhere to the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-MIT.
+The gem is available as open source under the terms of the
+[MIT License](LICENSE.txt).

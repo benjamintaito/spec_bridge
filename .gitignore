@@ -9,3 +9,9 @@
 
 # rspec failure tracking
 .rspec_status
+
+# Gems should not lock their dependencies; each host app resolves its own.
+Gemfile.lock
+
+# Built gem packages
+*.gem

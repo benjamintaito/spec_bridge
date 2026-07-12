@@ -32,4 +32,26 @@ RSpec.describe SpecBridge::ReportGenerator do
   it "handles an empty result set" do
     expect(described_class.new([]).render).to eq("No requirements found in spec.md.\n")
   end
+
+  describe "requirements still marked [NEEDS CLARIFICATION]" do
+    let(:unclear_req) do
+      SpecBridge::Requirement.new(
+        id: "FR-003", type: :functional,
+        text: "System MUST authenticate users via [NEEDS CLARIFICATION: auth method]",
+        needs_clarification: true
+      )
+    end
+
+    it "flags them in the report" do
+      report = described_class.new(
+        [SpecBridge::MatchResult.new(requirement: unclear_req, status: :missing, evidence: {})]
+      ).render
+
+      expect(report).to include("still marked [NEEDS CLARIFICATION]")
+    end
+
+    it "does not flag resolved requirements" do
+      expect(report).not_to include("NEEDS CLARIFICATION")
+    end
+  end
 end
