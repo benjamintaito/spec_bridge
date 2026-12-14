@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module SpecBridge
-  Requirement = Struct.new(:id, :type, :text, :needs_clarification, keyword_init: true) do
+  Requirement = Struct.new(:id, :type, :text, :needs_clarification) do
     def functional?
       type == :functional
     end

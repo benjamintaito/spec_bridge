@@ -29,8 +29,40 @@ RSpec.describe SpecBridge::ReportGenerator do
     expect(report).to include("Summary: 1/2 requirements fully covered.")
   end
 
+  it "breaks the summary down by status" do
+    expect(report).to include("1 covered, 1 missing.")
+  end
+
   it "handles an empty result set" do
     expect(described_class.new([]).render).to eq("No requirements found in spec.md.\n")
+  end
+
+  it "handles results built without evidence" do
+    result = SpecBridge::MatchResult.new(requirement: covered_req, status: :covered)
+    expect(described_class.new([result]).render).to include("✓ FR-001")
+  end
+
+  describe "evidence" do
+    let(:evidence) do
+      {code: %w[email unique], spec: %w[email], code_source: "User", spec_source: "spec/models/user_spec.rb", llm_verdict: "COVERED"}
+    end
+
+    subject(:report) do
+      described_class.new([SpecBridge::MatchResult.new(requirement: covered_req, status: :partial, evidence: evidence)]).render
+    end
+
+    it "shows the matched words and where they were found" do
+      expect(report).to include("code: User (email, unique)", "spec: spec/models/user_spec.rb (email)")
+    end
+
+    it "says so when the verdict went through the LLM" do
+      expect(report).to include("LLM: looks covered, but static analysis could not confirm it")
+    end
+
+    it "omits the source when it has no name" do
+      result = SpecBridge::MatchResult.new(requirement: covered_req, status: :missing_implementation, evidence: {code: [], spec: %w[email]})
+      expect(described_class.new([result]).render).to include("     spec: (email)").and exclude("code:")
+    end
   end
 
   describe "requirements still marked [NEEDS CLARIFICATION]" do

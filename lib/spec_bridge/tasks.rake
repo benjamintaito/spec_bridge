@@ -1,22 +1,25 @@
 # frozen_string_literal: true
 
 namespace :spec_bridge do
-  desc "Verify a feature implementation against its Spec Kit specs/<feature>/spec.md"
+  desc "Verify models against a Spec Kit spec.md: FEATURE=001-user-auth MODEL=User[,Session] " \
+       "[SPEC=path] [SPEC_GLOB=glob] [ONLY=FR|SC] [LLM=1] [FAIL_ON_GAPS=0]"
   task verify: :environment do
-    usage = "Usage: rails spec_bridge:verify FEATURE=001-user-authentication MODEL=User [SPEC_GLOB=spec/**/*_spec.rb]"
-    feature = ENV["FEATURE"] || abort(usage)
-    model_name = ENV["MODEL"] || abort(usage)
+    feature = ENV["FEATURE"].to_s
+    spec = ENV["SPEC"].to_s
+    spec = File.join("specs", feature, "spec.md") if spec.empty? && !feature.empty?
 
-    spec_md_path = Rails.root.join("specs", feature, "spec.md")
-    abort("No spec.md found at #{spec_md_path}") unless File.exist?(spec_md_path)
+    argv = []
+    argv.push("--spec", spec) unless spec.empty?
+    argv.push("--model", ENV["MODEL"]) unless ENV["MODEL"].to_s.empty?
+    argv.push("--tests", ENV["SPEC_GLOB"]) unless ENV["SPEC_GLOB"].to_s.empty?
+    argv.push("--only", ENV["ONLY"]) unless ENV["ONLY"].to_s.empty?
+    argv.push("--llm") if %w[1 true yes].include?(ENV["LLM"].to_s.downcase)
+    argv.push("--no-fail") if %w[0 false no].include?(ENV["FAIL_ON_GAPS"].to_s.downcase)
 
-    runner = SpecBridge::Runner.new(
-      spec_md_path: spec_md_path,
-      model_class: model_name.constantize,
-      spec_glob: ENV["SPEC_GLOB"] || Rails.root.join("spec", "models", "*_spec.rb").to_s
-    )
-
-    puts "Analyzing #{spec_md_path}...\n\n"
-    puts runner.call
+    status = SpecBridge::CLI.new(argv, root: Rails.root).run
+    if status == SpecBridge::CLI::EXIT_ERROR
+      warn "Usage: rails spec_bridge:verify FEATURE=001-user-authentication MODEL=User"
+    end
+    exit status unless status.zero?
   end
 end
