@@ -8,30 +8,25 @@ Gem::Specification.new do |spec|
   spec.authors = ["Benjamín Taito"]
   spec.email = ["benjamintaito@gmail.com"]
 
-  spec.summary = "Verifies Rails implementations against GitHub Spec Kit spec.md requirements."
-  spec.description = "SpecBridge parses Spec Kit spec.md files (FR-xxx/SC-xxx requirements), " \
-                      "cross-references them against your Rails codebase and existing RSpec " \
-                      "specs, and reports gaps between what was specified and what was built or tested."
+  spec.summary = "Verifies Rails models against GitHub Spec Kit spec.md requirements."
+  spec.description = "SpecBridge parses the FR-xxx/SC-xxx requirements of a Spec Kit spec.md, " \
+                     "compares them with what your ActiveRecord models declare and with your " \
+                     "existing tests, and reports which requirements are implemented and tested, " \
+                     "implemented but untested, or missing."
   spec.homepage = "https://github.com/benjamintaito/spec_bridge"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.2.0"
-  spec.metadata["homepage_uri"] = spec.homepage
   spec.metadata["source_code_uri"] = spec.homepage
   spec.metadata["changelog_uri"] = "#{spec.homepage}/blob/main/CHANGELOG.md"
   spec.metadata["bug_tracker_uri"] = "#{spec.homepage}/issues"
   spec.metadata["rubygems_mfa_required"] = "true"
 
-  # Specify which files should be added to the gem when it is released.
-  # The `git ls-files -z` loads the files in the RubyGem that have been added into git.
-  gemspec = File.basename(__FILE__)
-  spec.files = IO.popen(%w[git ls-files -z], chdir: __dir__, err: IO::NULL) do |ls|
-    ls.readlines("\x0", chomp: true).reject do |f|
-      (f == gemspec) ||
-        f.start_with?(*%w[bin/ Gemfile .gitignore .rspec .github/ spec/])
-    end
-  end
+  # An explicit list, so the package does not depend on git being available
+  # and never picks up tests, examples or tooling configuration.
+  spec.files = Dir.glob("{lib,exe}/**/*", base: __dir__).select { |f| File.file?(File.join(__dir__, f)) } +
+    %w[CHANGELOG.md LICENSE.txt README.md]
   spec.bindir = "exe"
-  spec.executables = spec.files.grep(%r{\Aexe/}) { |f| File.basename(f) }
+  spec.executables = ["spec_bridge"]
   spec.require_paths = ["lib"]
 
   spec.add_dependency "activerecord", ">= 7.0", "< 9"

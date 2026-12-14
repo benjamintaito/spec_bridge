@@ -16,4 +16,5 @@ require_relative "spec_bridge/match_result"
 require_relative "spec_bridge/requirement_matcher"
 require_relative "spec_bridge/report_generator"
 require_relative "spec_bridge/runner"
+require_relative "spec_bridge/cli"
 require_relative "spec_bridge/railtie" if defined?(Rails::Railtie)
