@@ -2,6 +2,7 @@
 
 require "spec_bridge"
 require_relative "support/fixture_models"
+require_relative "support/fake_api_server"
 
 RSpec::Matchers.define_negated_matcher :exclude, :include
 
@@ -15,4 +16,6 @@ RSpec.configure do |config|
   config.expect_with :rspec do |c|
     c.syntax = :expect
   end
+
+  config.include FakeApiServer
 end
