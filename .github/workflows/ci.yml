@@ -5,18 +5,63 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      - name: Run Standard
+        run: bundle exec rake standard
+
   test:
+    name: test (Ruby ${{ matrix.ruby }}, ActiveRecord ${{ matrix.activerecord }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        ruby: ["3.2", "3.3", "3.4"]
+        include:
+          - {ruby: "3.2", activerecord: "7.0"}
+          - {ruby: "3.2", activerecord: "7.1"}
+          - {ruby: "3.3", activerecord: "7.2"}
+          - {ruby: "3.3", activerecord: "8.0"}
+          - {ruby: "3.4", activerecord: "8.0"}
+          - {ruby: "3.4", activerecord: "8.1"}
+          - {ruby: "4.0", activerecord: "8.1"}
+    env:
+      ACTIVERECORD_VERSION: ${{ matrix.activerecord }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
       - name: Run tests
         run: bundle exec rspec
+      - name: Run the example
+        working-directory: examples/accounts
+        run: |
+          bundle exec rspec
+          bundle exec spec_bridge --spec specs/001-user-accounts/spec.md --require ./models.rb \
+            --model Account,Session --tests "spec/**/*_spec.rb" --no-fail
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      - name: Build the gem
+        run: gem build spec_bridge.gemspec --strict
