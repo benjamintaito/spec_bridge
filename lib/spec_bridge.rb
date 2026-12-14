@@ -8,6 +8,7 @@ end
 
 require_relative "spec_bridge/requirement"
 require_relative "spec_bridge/spec_md_parser"
+require_relative "spec_bridge/keywords"
 require_relative "spec_bridge/model_analysis"
 require_relative "spec_bridge/codebase_analyzer"
 require_relative "spec_bridge/llm_client"
