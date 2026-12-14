@@ -16,3 +16,4 @@ gem "irb"
 gem "rake", "~> 13.0"
 gem "rspec", "~> 3.0"
 gem "sqlite3", (rails_version.start_with?("7.0", "7.1") ? "~> 1.4" : "~> 2.1")
+gem "standard", "~> 1.40"
